@@ -110,16 +110,16 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .btn.ghost{background:none;color:var(--brand);border-color:var(--brand)}
 </style>
 <main id="calcul">
-<form class="form" id="f" autocomplete="off">
+<form class="form" id="f" autocomplete="off" spellcheck="false">
   <fieldset>
     <legend>Dossier</legend>
     <div class="grid">
-      <label>N° de dossier<div class="inp"><input id="ref" value="SIN-2026-0418"></div></label>
-      <label>Assuré<div class="inp"><input id="ass" value="M. Benali"></div></label>
-      <label>N° de police<div class="inp"><input id="police" value="AUT-16-552301"></div></label>
-      <label>Date du sinistre<div class="inp"><input type="date" id="dsin" value="2026-12-02"></div></label>
-      <label>Immatriculation<div class="inp"><input id="imm" value="01234-118-16"></div></label>
-      <label>Garage<div class="inp"><input id="gar" list="gar-list" value="Autoqual Chéraga"><datalist id="gar-list"></datalist></div></label>
+      <label>N° de dossier<div class="inp"><input id="ref"></div></label>
+      <label>Assuré<div class="inp"><input id="ass"></div></label>
+      <label>N° de police<div class="inp"><input id="police"></div></label>
+      <label>Date du sinistre<div class="inp"><input type="date" id="dsin"></div></label>
+      <label>Immatriculation<div class="inp"><input id="imm"></div></label>
+      <label>Garage<div class="inp"><input id="gar"><datalist id="gar-list" hidden></datalist></div></label>
     </div>
   </fieldset>
 
@@ -134,17 +134,17 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
   <fieldset>
     <legend>PVE (procès-verbal d'expertise)</legend>
     <div class="grid">
-      <label>Montant des pièces<small>TTC</small><div class="inp"><input id="pie" inputmode="decimal" value="85 000"><span>DA</span></div></label>
-      <label>Heures de main d'œuvre<small>Nombre d'heures du PVE</small><div class="inp"><input id="hrs" inputmode="decimal" value="12"><span>h</span></div></label>
-      <label>Montant peinture<small>Forfait, sans conversion HT/TTC</small><div class="inp"><input id="pei" inputmode="decimal" value="18 000"><span>DA</span></div></label>
-      <label>Taux de vétusté<small>Selon l'expert</small><div class="inp"><input id="vet" inputmode="decimal" value="30"><span>%</span></div></label>
+      <label>Montant des pièces<small>TTC</small><div class="inp"><input id="pie" inputmode="decimal"><span>DA</span></div></label>
+      <label>Heures de main d'œuvre<small>Nombre d'heures du PVE</small><div class="inp"><input id="hrs" inputmode="decimal"><span>h</span></div></label>
+      <label>Montant peinture<small>Forfait, sans conversion HT/TTC</small><div class="inp"><input id="pei" inputmode="decimal"><span>DA</span></div></label>
+      <label>Taux de vétusté<small>Selon l'expert</small><div class="inp"><input id="vet" inputmode="decimal"><span>%</span></div></label>
     </div>
   </fieldset>
 
   <fieldset id="fs-dev">
     <legend>Devis du garage</legend>
     <div class="grid">
-      <label>Montant du devis<small>TTC</small><div class="inp"><input id="dev" inputmode="decimal" value="130 000"><span>DA</span></div></label>
+      <label>Montant du devis<small>TTC</small><div class="inp"><input id="dev" inputmode="decimal"><span>DA</span></div></label>
     </div>
   </fieldset>
 
@@ -505,7 +505,6 @@ function calc(){
     res:isTP?tp.total:cl.indem,total:tp.total,indem:cl.indem,cie:tp.cie,
     assure:isTP?tp.total:0,gam:isTP?tp.cie:cl.indem};
   saveLabel();
-  try{localStorage.setItem('tp-draft',JSON.stringify({garage,mode,v:Object.fromEntries(fields.map(f=>[f,$(f).value]))}))}catch(e){}
 }
 
 function say(t){$('msg').textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>$('msg').textContent='',3500)}
@@ -774,7 +773,7 @@ $('x-imp').addEventListener('click',async()=>{
   $('st').textContent=`${n} dossier${n>1?'s':''} importé${n>1?'s':''}.`;
 });
 
-try{const s=JSON.parse(localStorage.getItem('tp-draft'));if(s){for(const k in s.v)if($(k))$(k).value=s.v[k];garage=s.garage||'aq'}}catch(e){}
+try{localStorage.removeItem('tp-draft')}catch(e){}
 {const t=new Date();$('p-du').value=ymd(new Date(t.getFullYear(),t.getMonth(),1));$('p-au').value=ymd(t)}
 seg('g-aq','g-ot',garage==='aq');
 setMode(mode);
