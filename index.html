@@ -224,7 +224,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
   </div>
   <div class="alert" id="alert" role="alert" hidden>
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 21h20L12 3z"/><path d="M12 10v5M12 18h.01"/></svg>
-    <div><b>Écart important à vérifier</b><span id="alert-t"></span></div>
+    <div><b>Écart important à vérifier</b><span id="alert-t"></span><label class="vchk" id="vchk-l" hidden><input type="checkbox" id="vchk"> J'ai vérifié que la méthode de remise en état est conforme</label></div>
   </div>
 
   <div class="bar" id="bar"></div>
@@ -245,6 +245,8 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 .chip.ok{background:var(--lime);color:var(--on-lime)}
 .chip.mod{background:#ffe08a;color:#3a2a00}
 .inp.bad{border-color:var(--neg);box-shadow:0 0 0 1px var(--neg)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.vchk{display:flex;gap:10px;align-items:flex-start;margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-weight:600;cursor:pointer}.vchk input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:var(--brand-bg)}
 .res-in.vide :is(.bar,.legend,.cmp,.det,.alert,#copy-mail,#copy){display:none!important}
 .mbar{display:none}
 @media(max-width:900px){.mbar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--brand-bg);color:#fff;padding:10px 16px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -4px 16px rgba(0,0,0,.18)}.mbar small{display:block;font-size:12px;opacity:.85}.mbar b{font-family:"Source Sans 3",sans-serif;font-size:22px}.mbar .btn{background:var(--lime);color:var(--on-lime);border-color:var(--lime)}body{padding-bottom:76px}}
@@ -415,6 +417,12 @@ function calc(){
     $('tot').textContent=fmt(tp.total);
     $('sub').textContent='Part supportée par la GAM : '+fmt(tp.cie)+' · '+RULES[G].nom+' · Garage '+(garage==='aq'?'Autoqual':'hors réseau Autoqual');
     $('alert').hidden=!tp.alerte;
+    {const block=reel&&tp.alerte,key=d.D+'|'+tp.pve;
+     if(calc.vkey!==key){calc.vkey=key;$('vchk').checked=false}
+     $('vchk-l').hidden=!block;
+     const lock=block&&!$('vchk').checked;
+     $('copy-mail').disabled=lock;
+     $('copy-mail').textContent=lock?'Copie du mail bloquée : écart à vérifier':'Copier le mail au garage';}
     $('alert-lim').hidden=!tp.plafond;
     $('alert-lim-t').textContent=tp.plafond?`La part GAM (${fmt(tp.cieInit)}) dépasse le reste de la garantie (${fmt(tp.reste)}). Écart = reste ${fmt(tp.reste)} − devis ${fmt(d.D)} = ${fmt(tp.ecartLim)}. L'assuré paie l'écart + la franchise calculée en classique (${fmt(cl.fr)}).`:'';
     $('alert-t').textContent=`Écart = PVE TTC ${fmt(tp.pve)} − devis ${fmt(d.D)} = ${fmt(tp.ecart)}, soit plus de ${fmt(d.seuil)} d'écart. Vérifiez que la méthode de remise en état est conforme.`;
@@ -488,6 +496,7 @@ function calc(){
       {intro:'Pour votre information, selon la méthode classique, détaillé comme suit (HT) :',
        rows:[['h','Montant total PVE',cl.pve],['b','Franchise',cl.fr],['b','Vétusté',cl.vet],['b','Immobilisation',cl.immo],['t','Montant total à payer',cl.indem]]}
     ];
+    if(reel)S.splice(1); // frais réels : pas de partie classique dans le mail
     // Texte brut : montants alignés à droite sur une même colonne
     const W=40,N=16,lab=(k,l)=>(k==='b'?'    •  ':'')+l+' :';
     mail.text=['Bonjour,','',...S.flatMap(x=>[x.intro,'',...x.rows.flatMap(([k,l,v])=>[...(k==='t'?['']:[]),(lab(k,l).padEnd(W,' ')+fmt(v).padStart(N,' ')),...(k==='h'||k==='t'?['']:[])]),]),'Cordialement.'].join('\n');
@@ -714,7 +723,9 @@ $('save').addEventListener('click',async()=>{
   catch(e){say(e&&e.code==='quota_exceeded'?'La base est pleine : supprimez d\'anciens dossiers.':'Enregistrement impossible pour le moment.')}
 });
 const cp=async(t,ok)=>{try{await navigator.clipboard.writeText(t);say(ok)}catch(e){say('Copie refusée par le navigateur.')}};
+$('vchk').addEventListener('change',calc);
 $('copy-mail').addEventListener('click',async()=>{
+  if($('copy-mail').disabled){say('Cochez d\'abord la vérification de la méthode de remise en état.');return}
   try{
     if(window.ClipboardItem&&navigator.clipboard.write){
       await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([mail.html],{type:'text/html'}),'text/plain':new Blob([mail.text],{type:'text/plain'})})]);
