@@ -290,6 +290,14 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
     <label>Au<div class="inp"><input type="date" id="p-au"></div></label>
     <label>Période appliquée à<div class="inp"><select id="p-base"><option value="dateEnr">Date d'enregistrement</option><option value="dsin">Date du sinistre</option></select></div></label>
     <label>Agence<div class="inp"><select id="p-ag"><option value="">Toutes les agences</option></select></div></label>
+    <label>Classer par<div class="inp"><select id="p-sort">
+      <option value="ref-asc">N° de dossier (croissant)</option>
+      <option value="ref-desc">N° de dossier (décroissant)</option>
+      <option value="enr-desc">Date d'enregistrement (récent d'abord)</option>
+      <option value="enr-asc">Date d'enregistrement (ancien d'abord)</option>
+      <option value="ass-asc">Assuré (A → Z)</option>
+      <option value="ag-asc">Agence (A → Z)</option>
+    </select></div></label>
     <label>Statut<div class="inp"><select id="p-stat"><option value="">Tous les statuts</option><option value="att">En attente de calcul</option><option value="ok">Calculés</option><option value="old">Anciens dossiers</option></select></div></label>
     <label>Réparation<div class="inp"><select id="p-rep"><option value="">Tous les dossiers</option><option value="1">Réparés</option><option value="0">Non réparés</option></select></div></label>
   </div>
@@ -299,30 +307,17 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
   <div class="row" style="margin-bottom:14px">
     <button type="button" class="btn" id="x-xlsx">Télécharger en Excel</button>
     <button type="button" class="btn ghost" id="x-copy">Copier le tableau</button>
-    <button type="button" class="btn ghost" id="x-imp">Importer un fichier Excel</button>
     <button type="button" class="btn ghost" id="x-all">Toutes les dates</button>
-    <input type="file" id="x-file" accept=".xlsx,.xls,.csv" hidden>
   </div>
   <style>
-  .imp{border:2px solid var(--brand);border-radius:12px;padding:16px;margin-bottom:18px;background:var(--field)}
-  .imp h3{margin:0 0 8px;font-size:20px;color:var(--brand)}
-  .imp ul{margin:6px 0 10px;padding-left:20px}
-  .imp table{font-size:14px}
   .hist small.wait{display:inline-block;margin-top:3px;background:#ffe08a;color:#3a2a00;border-radius:20px;padding:1px 8px;font-size:12px;font-weight:600}
+  .th-sort{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;min-height:32px;white-space:nowrap}.th-sort:hover{text-decoration:underline}
   .ag{min-width:130px}.ag input{padding:6px 8px;min-height:38px;font-size:15px}
   </style>
-  <div class="imp" id="imp" hidden>
-    <h3>Import de dossiers</h3>
-    <div id="imp-sum"></div>
-    <label class="rep" id="imp-fill-l"><input type="checkbox" id="imp-fill" checked> <span id="imp-fill-t"></span></label>
-    <label class="rep" id="imp-ex-l"><input type="checkbox" id="imp-ex"> <span id="imp-ex-t"></span></label>
-    <div class="scroll" style="margin:10px 0"><table><thead><tr><th>N° dossier</th><th>Agence</th><th>N° police</th><th>Date d'envoi</th><th>Prise en charge</th><th>Feuille</th></tr></thead><tbody id="imp-prev"></tbody></table></div>
-    <div class="row"><button type="button" class="btn" id="imp-go"></button><button type="button" class="btn ghost" id="imp-no">Annuler</button></div>
-  </div>
 
   <div class="scroll">
   <table class="stack">
-    <thead><tr><th>N° dossier</th><th>Agence</th><th>Assuré</th><th>N° police</th><th>Date sinistre</th><th>Date enregistrement</th><th>Garage</th><th class="r">À payer par l'assuré</th><th class="r">Supporté par la GAM</th><th>Réparé</th><th></th></tr></thead>
+    <thead><tr><th><button type="button" class="th-sort" id="th-ref" title="Classer par N° de dossier">N° dossier <span id="th-ref-i">↑</span></button></th><th>Agence</th><th>Assuré</th><th>N° police</th><th>Date sinistre</th><th>Date enregistrement</th><th>Garage</th><th class="r">À payer par l'assuré</th><th class="r">Supporté par la GAM</th><th>Réparé</th><th></th></tr></thead>
     <tbody id="hist"></tbody>
   </table>
   </div>
@@ -633,6 +628,18 @@ $('pwd-panel').addEventListener('submit',async e=>{
 });
 $('logout').addEventListener('click',async()=>{await sb.auth.signOut();$('lg-pass').value=''});
 
+const cmpTxt=(x,y)=>String(x||'').localeCompare(String(y||''),'fr',{numeric:true,sensitivity:'base'});
+function sorter(k){
+  const last=(v,f)=>v?f:null;
+  switch(k){
+    case 'ref-desc':return (a,b)=>cmpTxt(b.ref,a.ref);
+    case 'enr-desc':return (a,b)=>cmpTxt(b.dateEnr||'0',a.dateEnr||'0')||cmpTxt(b.ts,a.ts);
+    case 'enr-asc':return (a,b)=>cmpTxt(a.dateEnr||'9',b.dateEnr||'9')||cmpTxt(a.ts,b.ts);
+    case 'ass-asc':return (a,b)=>(!a.ass-!b.ass)||cmpTxt(a.ass,b.ass)||cmpTxt(a.ref,b.ref);
+    case 'ag-asc':return (a,b)=>(!a.agence-!b.agence)||cmpTxt(a.agence,b.agence)||cmpTxt(a.ref,b.ref);
+    default:return (a,b)=>cmpTxt(a.ref,b.ref);
+  }
+}
 function filtered(){
   const du=$('p-du').value,au=$('p-au').value,base=$('p-base').value,rep=$('p-rep').value,q=$('p-q').value.trim().toLowerCase(),ag=$('p-ag').value,stt=$('p-stat').value;
   return rows.filter(r=>{
@@ -647,7 +654,7 @@ function filtered(){
     if(stt==='ok'&&!calcDone(r))return false;
     if(stt==='old'&&!isOld(r))return false;
     return true;
-  }).sort((a,b)=>(b.ts||'').localeCompare(a.ts||''));
+  }).sort(sorter($('p-sort').value));
 }
 
 function drawHist(){
@@ -655,6 +662,7 @@ function drawHist(){
   const nrep=list.filter(r=>r.repare).length;
   const sA=list.reduce((s,r)=>s+assPay(r),0),sG=list.reduce((s,r)=>s+(gamPay(r)||0),0);
   saveLabel();
+  {const k=$('p-sort').value;$('th-ref-i').textContent=k==='ref-asc'?'↑':k==='ref-desc'?'↓':'↕'}
   $('nb').textContent=rows.length||'';
   $('gar-list').innerHTML=[...new Set(rows.map(r=>r.gar).filter(Boolean))].sort().map(g=>`<option value="${esc(g)}">`).join('');
   $('kpi').innerHTML=`<div><small>Dossiers sur la période</small><b class="num">${list.length}</b></div>
@@ -776,6 +784,9 @@ for(const id of ['p-du','p-au','p-base','p-rep'])$(id).addEventListener('change'
 $('p-q').addEventListener('input',drawHist);
 $('p-ag').addEventListener('change',drawHist);
 $('p-stat').addEventListener('change',drawHist);
+$('th-ref').addEventListener('click',()=>{$('p-sort').value=$('p-sort').value==='ref-asc'?'ref-desc':'ref-asc';$('p-sort').dispatchEvent(new Event('change'))});
+try{const v=localStorage.getItem('gamren-tri');if(v&&[...$('p-sort').options].some(o=>o.value===v))$('p-sort').value=v}catch(e){}
+$('p-sort').addEventListener('change',()=>{try{localStorage.setItem('gamren-tri',$('p-sort').value)}catch(e){}drawHist()});
 $('x-all').addEventListener('click',()=>{$('p-du').value='';$('p-au').value='';drawHist()});
 $('hist').addEventListener('change',async e=>{
   const a=e.target.closest('input[data-ag]');
@@ -814,117 +825,6 @@ $('x-xlsx').addEventListener('click',async()=>{
     else{const u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const l=document.createElement('a');l.href=u;l.download=fname()+'.xlsx';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)}
     st.textContent='Fichier Excel enregistré.';
   }catch(e){st.textContent=e&&e.code==='declined'?'Téléchargement annulé.':'Téléchargement impossible : utilisez « Copier le tableau ».'}
-});
-// Import d'anciens dossiers depuis un fichier Excel
-let impItems=[];
-const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
-const xlDate=v=>{
-  if(v==null||v==='')return '';
-  if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Math.round((v-25569)*86400000));return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`}
-  const m=String(v).trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
-  if(m){const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${pad(m[2])}-${pad(m[1])}`}
-  const n=String(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);return n?`${n[1]}-${n[2]}-${n[3]}`:'';
-};
-const cellTxt=v=>v==null?'':(typeof v==='number'?(Number.isInteger(v)?String(v):String(v)):String(v)).trim();
-function readSheets(X,wb){
-  const out=[];
-  for(const name of wb.SheetNames){
-    const aoa=X.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null});
-    let hi=-1,c=null;
-    for(let i=0;i<Math.min(aoa.length,15);i++){
-      const h=(aoa[i]||[]).map(norm),f=(...k)=>h.findIndex(x=>k.some(t=>x.includes(t)));
-      const cc={ref:f('sinistre','dossier'),police:f('police'),date:f('envoi','date'),agence:f('agence'),ass:f('assure','nom'),pec:f('prise en charge')};
-      if(cc.ref>=0&&cc.police>=0&&cc.ref!==cc.police){hi=i;c=cc;break}
-    }
-    if(hi<0)continue;
-    aoa.slice(hi+1).forEach((r,j)=>{
-      if(!r||r.every(v=>v==null||v===''))return;
-      const g=k=>c[k]>=0?r[c[k]]:null;
-      out.push({sheet:name,row:hi+j+2,ref:cellTxt(g('ref')),police:cellTxt(g('police')),agence:cellTxt(g('agence')),ass:cellTxt(g('ass')),dateEnr:xlDate(g('date')),pec:cellTxt(g('pec'))});
-    });
-  }
-  return out;
-}
-function impRender(){
-  const ex=$('imp-ex').checked;
-  const keep=impItems.filter(o=>o.ok&&!(ex&&norm(o.pec)==='non'));
-  const nFill=impItems.filter(o=>o.patch).length,fillOn=$('imp-fill').checked&&nFill>0,nRef=impItems.filter(o=>o.err==='ref').length,nDup=impItems.filter(o=>o.err==='dup').length,nEx=impItems.filter(o=>o.err==='exists').length;
-  const nNoDate=keep.filter(o=>!o.dateEnr).length,nNon=impItems.filter(o=>o.ok&&norm(o.pec)==='non').length;
-  $('imp-sum').innerHTML=`<p style="margin:0">${impItems.length} lignes lues dans le fichier.</p><ul>
-    <li><b>${keep.length} dossiers à importer</b></li>
-    ${nEx?`<li>${nEx} déjà présents dans GAM-REN : pas de doublon créé${nFill?`, dont ${nFill} à compléter`:''}</li>`:''}
-    ${nDup?`<li>${nDup} en double dans le fichier : seule la première ligne est gardée</li>`:''}
-    ${nRef?`<li>${nRef} sans N° de dossier : ignorées</li>`:''}
-    ${nNoDate?`<li>${nNoDate} sans date d'envoi : importés sans date (visibles avec « Toutes les dates »)</li>`:''}</ul>`;
-  $('imp-ex-l').hidden=!nNon;
-  $('imp-ex-t').textContent=`Ne pas importer les ${nNon} dossiers « Prise en charge : Non »`;
-  $('imp-prev').innerHTML=keep.slice(0,8).map(o=>`<tr><td>${esc(o.ref)}</td><td>${esc(o.agence)}</td><td>${esc(o.police)}</td><td>${esc(dfr(o.dateEnr))||'—'}</td><td>${esc(o.pec)}</td><td>${esc(o.sheet)}</td></tr>`).join('')+(keep.length>8?`<tr><td colspan="6">… et ${keep.length-8} autres</td></tr>`:'');
-  $('imp-fill-l').hidden=!nFill;
-  $('imp-fill-t').textContent=`Compléter les ${nFill} dossiers déjà présents (assuré, agence ou N° de police manquants), sans toucher aux calculs ni aux réparations`;
-  $('imp-go').textContent=keep.length&&fillOn?`Importer ${keep.length} dossier${keep.length>1?'s':''} et en compléter ${nFill}`:keep.length?`Importer ${keep.length} dossier${keep.length>1?'s':''}`:`Compléter ${nFill} dossier${nFill>1?'s':''}`;
-  $('imp-go').disabled=!keep.length&&!fillOn;
-  return keep;
-}
-$('x-imp').addEventListener('click',()=>$('x-file').click());
-$('x-file').addEventListener('change',async()=>{
-  const f=$('x-file').files[0];$('x-file').value='';if(!f)return;
-  $('st').textContent='Lecture du fichier…';
-  try{
-    const X=await loadXLSX();
-    const wb=X.read(await f.arrayBuffer(),{type:'array'});
-    const items=readSheets(X,wb),seen=new Set();
-    for(const o of items){
-      o.id=docId(o.ref);
-      if(!o.id)o.err='ref';
-      else if(seen.has(o.id))o.err='dup';
-      else if(rows.some(r=>r.id===o.id)){
-        o.err='exists';const r=rows.find(x=>x.id===o.id),p={};
-        if(!r.ass&&o.ass)p.ass=o.ass;if(!r.agence&&o.agence)p.agence=o.agence;if(!r.police&&o.police)p.police=o.police;
-        if(Object.keys(p).length)o.patch=p;
-      }
-      if(o.id)seen.add(o.id);
-      o.ok=!o.err;
-    }
-    if(!items.length){$('st').textContent='Aucune colonne « N° de sinistre » ou « N° de dossier » trouvée dans ce fichier.';return}
-    impItems=items;$('imp-ex').checked=false;impRender();
-    $('imp').hidden=false;$('st').textContent='';$('imp').scrollIntoView({behavior:'smooth',block:'start'});
-  }catch(e){$('st').textContent='Fichier illisible : vérifiez qu\'il s\'agit bien d\'un fichier Excel.'}
-});
-$('imp-ex').addEventListener('change',impRender);
-$('imp-fill').addEventListener('change',impRender);
-$('imp-no').addEventListener('click',()=>{$('imp').hidden=true;impItems=[]});
-$('imp-go').addEventListener('click',async()=>{
-  const keep=impRender(),fills=$('imp-fill').checked?impItems.filter(o=>o.patch):[];if(!keep.length&&!fills.length)return;
-  const b=$('imp-go');b.disabled=true;
-  const now=new Date().toISOString();
-  const recs=keep.map(o=>({id:o.id,ref:o.ref,agence:o.agence,ass:o.ass,police:o.police,dsin:'',imm:'',gar:'',garage:null,mode:'tp',G:null,
-    res:null,assure:null,gam:null,alerte:false,repare:false,dateEnr:o.dateEnr,dateRep:'',ts:o.dateEnr?o.dateEnr+'T00:00:00Z':now,maj:now,v:null,source:'import'}));
-  let done=0,nf=0;
-  try{
-    if(sb){
-      for(let i=0;i<recs.length;i+=200){
-        b.textContent=`Import en cours… ${done}/${recs.length}`;
-        const {error}=await sb.from('dossiers').upsert(recs.slice(i,i+200).map(toRow),{onConflict:'id',ignoreDuplicates:true});
-        if(error)throw error;done=Math.min(recs.length,i+200);
-      }
-      for(let i=0;i<fills.length;i+=10){
-        b.textContent=`Complément en cours… ${nf}/${fills.length}`;
-        const res=await Promise.all(fills.slice(i,i+10).map(o=>sb.from('dossiers').update(toRow(o.patch)).eq('id',o.id)));
-        const er=res.find(x=>x.error);if(er)throw er.error;nf=Math.min(fills.length,i+10);
-      }
-      await loadRows();
-    }else{
-      const a=lget(),ids=new Set(a.map(r=>r.id));for(const r of recs)if(!ids.has(r.id)){a.push(r);done++}
-      for(const o of fills){const r=a.find(x=>x.id===o.id);if(r){Object.assign(r,o.patch);nf++}}
-      if(!lset(a))throw new Error('local');rows=a;
-    }
-    $('imp').hidden=true;impItems=[];
-    $('p-du').value='';$('p-au').value='';drawHist();
-    $('st').textContent=`${done} ancien${done>1?'s':''} dossier${done>1?'s':''} importé${done>1?'s':''}${nf?`, ${nf} complété${nf>1?'s':''}`:''}. Affichage : toutes les dates.`;
-  }catch(e){
-    $('st').textContent=`Import interrompu (${done} importé${done>1?'s':''}, ${nf} complété${nf>1?'s':''}) : ${e&&e.message?e.message:'erreur'}. Relancez l'import : il reprendra là où il s'est arrêté.`;
-    await loadRows();
-  }finally{b.disabled=false}
 });
 
 try{localStorage.removeItem('tp-draft')}catch(e){}
