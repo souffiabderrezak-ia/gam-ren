@@ -833,7 +833,7 @@ function readSheets(X,wb){
     for(let i=0;i<Math.min(aoa.length,15);i++){
       const h=(aoa[i]||[]).map(norm),f=(...k)=>h.findIndex(x=>k.some(t=>x.includes(t)));
       const cc={ref:f('sinistre','dossier'),police:f('police'),date:f('envoi','date'),agence:f('agence'),ass:f('assure','nom'),pec:f('prise en charge')};
-      if(cc.ref>=0){hi=i;c=cc;break}
+      if(cc.ref>=0&&cc.police>=0&&cc.ref!==cc.police){hi=i;c=cc;break}
     }
     if(hi<0)continue;
     aoa.slice(hi+1).forEach((r,j)=>{
