@@ -314,6 +314,7 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
   <div class="imp" id="imp" hidden>
     <h3>Import de dossiers</h3>
     <div id="imp-sum"></div>
+    <label class="rep" id="imp-fill-l"><input type="checkbox" id="imp-fill" checked> <span id="imp-fill-t"></span></label>
     <label class="rep" id="imp-ex-l"><input type="checkbox" id="imp-ex"> <span id="imp-ex-t"></span></label>
     <div class="scroll" style="margin:10px 0"><table><thead><tr><th>N° dossier</th><th>Agence</th><th>N° police</th><th>Date d'envoi</th><th>Prise en charge</th><th>Feuille</th></tr></thead><tbody id="imp-prev"></tbody></table></div>
     <div class="row"><button type="button" class="btn" id="imp-go"></button><button type="button" class="btn ghost" id="imp-no">Annuler</button></div>
@@ -847,19 +848,21 @@ function readSheets(X,wb){
 function impRender(){
   const ex=$('imp-ex').checked;
   const keep=impItems.filter(o=>o.ok&&!(ex&&norm(o.pec)==='non'));
-  const nRef=impItems.filter(o=>o.err==='ref').length,nDup=impItems.filter(o=>o.err==='dup').length,nEx=impItems.filter(o=>o.err==='exists').length;
+  const nFill=impItems.filter(o=>o.patch).length,fillOn=$('imp-fill').checked&&nFill>0,nRef=impItems.filter(o=>o.err==='ref').length,nDup=impItems.filter(o=>o.err==='dup').length,nEx=impItems.filter(o=>o.err==='exists').length;
   const nNoDate=keep.filter(o=>!o.dateEnr).length,nNon=impItems.filter(o=>o.ok&&norm(o.pec)==='non').length;
   $('imp-sum').innerHTML=`<p style="margin:0">${impItems.length} lignes lues dans le fichier.</p><ul>
     <li><b>${keep.length} dossiers à importer</b></li>
-    ${nEx?`<li>${nEx} déjà présents dans GAM-REN : ignorés</li>`:''}
+    ${nEx?`<li>${nEx} déjà présents dans GAM-REN : pas de doublon créé${nFill?`, dont ${nFill} à compléter`:''}</li>`:''}
     ${nDup?`<li>${nDup} en double dans le fichier : seule la première ligne est gardée</li>`:''}
     ${nRef?`<li>${nRef} sans N° de dossier : ignorées</li>`:''}
     ${nNoDate?`<li>${nNoDate} sans date d'envoi : importés sans date (visibles avec « Toutes les dates »)</li>`:''}</ul>`;
   $('imp-ex-l').hidden=!nNon;
   $('imp-ex-t').textContent=`Ne pas importer les ${nNon} dossiers « Prise en charge : Non »`;
   $('imp-prev').innerHTML=keep.slice(0,8).map(o=>`<tr><td>${esc(o.ref)}</td><td>${esc(o.agence)}</td><td>${esc(o.police)}</td><td>${esc(dfr(o.dateEnr))||'—'}</td><td>${esc(o.pec)}</td><td>${esc(o.sheet)}</td></tr>`).join('')+(keep.length>8?`<tr><td colspan="6">… et ${keep.length-8} autres</td></tr>`:'');
-  $('imp-go').textContent=`Importer ${keep.length} dossier${keep.length>1?'s':''}`;
-  $('imp-go').disabled=!keep.length;
+  $('imp-fill-l').hidden=!nFill;
+  $('imp-fill-t').textContent=`Compléter les ${nFill} dossiers déjà présents (assuré, agence ou N° de police manquants), sans toucher aux calculs ni aux réparations`;
+  $('imp-go').textContent=keep.length&&fillOn?`Importer ${keep.length} dossier${keep.length>1?'s':''} et en compléter ${nFill}`:keep.length?`Importer ${keep.length} dossier${keep.length>1?'s':''}`:`Compléter ${nFill} dossier${nFill>1?'s':''}`;
+  $('imp-go').disabled=!keep.length&&!fillOn;
   return keep;
 }
 $('x-imp').addEventListener('click',()=>$('x-file').click());
@@ -874,7 +877,11 @@ $('x-file').addEventListener('change',async()=>{
       o.id=docId(o.ref);
       if(!o.id)o.err='ref';
       else if(seen.has(o.id))o.err='dup';
-      else if(rows.some(r=>r.id===o.id))o.err='exists';
+      else if(rows.some(r=>r.id===o.id)){
+        o.err='exists';const r=rows.find(x=>x.id===o.id),p={};
+        if(!r.ass&&o.ass)p.ass=o.ass;if(!r.agence&&o.agence)p.agence=o.agence;if(!r.police&&o.police)p.police=o.police;
+        if(Object.keys(p).length)o.patch=p;
+      }
       if(o.id)seen.add(o.id);
       o.ok=!o.err;
     }
@@ -884,14 +891,15 @@ $('x-file').addEventListener('change',async()=>{
   }catch(e){$('st').textContent='Fichier illisible : vérifiez qu\'il s\'agit bien d\'un fichier Excel.'}
 });
 $('imp-ex').addEventListener('change',impRender);
+$('imp-fill').addEventListener('change',impRender);
 $('imp-no').addEventListener('click',()=>{$('imp').hidden=true;impItems=[]});
 $('imp-go').addEventListener('click',async()=>{
-  const keep=impRender();if(!keep.length)return;
+  const keep=impRender(),fills=$('imp-fill').checked?impItems.filter(o=>o.patch):[];if(!keep.length&&!fills.length)return;
   const b=$('imp-go');b.disabled=true;
   const now=new Date().toISOString();
   const recs=keep.map(o=>({id:o.id,ref:o.ref,agence:o.agence,ass:o.ass,police:o.police,dsin:'',imm:'',gar:'',garage:null,mode:'tp',G:null,
     res:null,assure:null,gam:null,alerte:false,repare:false,dateEnr:o.dateEnr,dateRep:'',ts:o.dateEnr?o.dateEnr+'T00:00:00Z':now,maj:now,v:null,source:'import'}));
-  let done=0;
+  let done=0,nf=0;
   try{
     if(sb){
       for(let i=0;i<recs.length;i+=200){
@@ -899,16 +907,22 @@ $('imp-go').addEventListener('click',async()=>{
         const {error}=await sb.from('dossiers').upsert(recs.slice(i,i+200).map(toRow),{onConflict:'id',ignoreDuplicates:true});
         if(error)throw error;done=Math.min(recs.length,i+200);
       }
+      for(let i=0;i<fills.length;i+=10){
+        b.textContent=`Complément en cours… ${nf}/${fills.length}`;
+        const res=await Promise.all(fills.slice(i,i+10).map(o=>sb.from('dossiers').update(toRow(o.patch)).eq('id',o.id)));
+        const er=res.find(x=>x.error);if(er)throw er.error;nf=Math.min(fills.length,i+10);
+      }
       await loadRows();
     }else{
       const a=lget(),ids=new Set(a.map(r=>r.id));for(const r of recs)if(!ids.has(r.id)){a.push(r);done++}
+      for(const o of fills){const r=a.find(x=>x.id===o.id);if(r){Object.assign(r,o.patch);nf++}}
       if(!lset(a))throw new Error('local');rows=a;
     }
     $('imp').hidden=true;impItems=[];
     $('p-du').value='';$('p-au').value='';drawHist();
-    $('st').textContent=`${done} ancien${done>1?'s':''} dossier${done>1?'s':''} importé${done>1?'s':''}. Affichage : toutes les dates.`;
+    $('st').textContent=`${done} ancien${done>1?'s':''} dossier${done>1?'s':''} importé${done>1?'s':''}${nf?`, ${nf} complété${nf>1?'s':''}`:''}. Affichage : toutes les dates.`;
   }catch(e){
-    $('st').textContent=`Import interrompu après ${done} dossier${done>1?'s':''} : ${e&&e.message?e.message:'erreur'}. Relancez l'import : les dossiers déjà importés seront ignorés.`;
+    $('st').textContent=`Import interrompu (${done} importé${done>1?'s':''}, ${nf} complété${nf>1?'s':''}) : ${e&&e.message?e.message:'erreur'}. Relancez l'import : il reprendra là où il s'est arrêté.`;
     await loadRows();
   }finally{b.disabled=false}
 });
