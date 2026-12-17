@@ -118,8 +118,9 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
       <label>Assuré<div class="inp"><input id="ass"></div></label>
       <label>N° de police<div class="inp"><input id="police"></div></label>
       <label>Date du sinistre<div class="inp"><input type="date" id="dsin"></div></label>
+      <label>Agence<div class="inp"><input id="agf" list="ag-list"></div></label>
       <label>Immatriculation<div class="inp"><input id="imm"></div></label>
-      <label>Garage<div class="inp"><input id="gar"><datalist id="gar-list" hidden></datalist></div></label>
+      <label>Garage<div class="inp"><input id="gar"><datalist id="gar-list" hidden></datalist><datalist id="ag-list"></datalist></div></label>
     </div>
   </fieldset>
 
@@ -281,13 +282,15 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
 </style>
 <section class="hist" id="etat">
   <h2>État de suivi des dossiers traités</h2>
-  <p class="lead">Chaque dossier enregistré apparaît ici. Filtrez par période et téléchargez l'état en Excel. Le gestionnaire coche « Réparé » ici, une fois le véhicule réparé, puis saisit la date de réparation.</p>
+  <p class="lead">Chaque dossier apparaît ici dès sa réception. Les dossiers « À calculer » attendent le PVE et le devis : cliquez sur « Calculer » pour les compléter. Le gestionnaire coche « Réparé » une fois le véhicule réparé, puis saisit la date de réparation.</p>
 
   <div class="filt">
-    <label style="grid-column:1/-1">Rechercher<div class="inp"><input type="search" id="p-q" placeholder="N° de dossier, assuré, N° de police ou garage"></div></label>
+    <label style="grid-column:1/-1">Rechercher<div class="inp"><input type="search" id="p-q" placeholder="N° de dossier, agence, assuré, N° de police ou garage"></div></label>
     <label>Période du<div class="inp"><input type="date" id="p-du"></div></label>
     <label>Au<div class="inp"><input type="date" id="p-au"></div></label>
     <label>Période appliquée à<div class="inp"><select id="p-base"><option value="dateEnr">Date d'enregistrement</option><option value="dsin">Date du sinistre</option></select></div></label>
+    <label>Agence<div class="inp"><select id="p-ag"><option value="">Toutes les agences</option></select></div></label>
+    <label>Statut<div class="inp"><select id="p-stat"><option value="">Tous les statuts</option><option value="att">En attente de calcul</option><option value="ok">Calculés</option><option value="old">Anciens dossiers</option></select></div></label>
     <label>Réparation<div class="inp"><select id="p-rep"><option value="">Tous les dossiers</option><option value="1">Réparés</option><option value="0">Non réparés</option></select></div></label>
   </div>
 
@@ -296,12 +299,29 @@ summary{cursor:pointer;font-weight:600;min-height:32px}
   <div class="row" style="margin-bottom:14px">
     <button type="button" class="btn" id="x-xlsx">Télécharger en Excel</button>
     <button type="button" class="btn ghost" id="x-copy">Copier le tableau</button>
-    <button type="button" class="btn ghost" id="x-imp" hidden></button>
+    <button type="button" class="btn ghost" id="x-imp">Importer un fichier Excel</button>
+    <button type="button" class="btn ghost" id="x-all">Toutes les dates</button>
+    <input type="file" id="x-file" accept=".xlsx,.xls,.csv" hidden>
+  </div>
+  <style>
+  .imp{border:2px solid var(--brand);border-radius:12px;padding:16px;margin-bottom:18px;background:var(--field)}
+  .imp h3{margin:0 0 8px;font-size:20px;color:var(--brand)}
+  .imp ul{margin:6px 0 10px;padding-left:20px}
+  .imp table{font-size:14px}
+  .hist small.wait{display:inline-block;margin-top:3px;background:#ffe08a;color:#3a2a00;border-radius:20px;padding:1px 8px;font-size:12px;font-weight:600}
+  .ag{min-width:130px}.ag input{padding:6px 8px;min-height:38px;font-size:15px}
+  </style>
+  <div class="imp" id="imp" hidden>
+    <h3>Import de dossiers</h3>
+    <div id="imp-sum"></div>
+    <label class="rep" id="imp-ex-l"><input type="checkbox" id="imp-ex"> <span id="imp-ex-t"></span></label>
+    <div class="scroll" style="margin:10px 0"><table><thead><tr><th>N° dossier</th><th>Agence</th><th>N° police</th><th>Date d'envoi</th><th>Prise en charge</th><th>Feuille</th></tr></thead><tbody id="imp-prev"></tbody></table></div>
+    <div class="row"><button type="button" class="btn" id="imp-go"></button><button type="button" class="btn ghost" id="imp-no">Annuler</button></div>
   </div>
 
   <div class="scroll">
   <table class="stack">
-    <thead><tr><th>N° dossier</th><th>Assuré</th><th>N° police</th><th>Date sinistre</th><th>Date enregistrement</th><th>Garage</th><th class="r">À payer par l'assuré</th><th class="r">Supporté par la GAM</th><th>Réparé</th><th></th></tr></thead>
+    <thead><tr><th>N° dossier</th><th>Agence</th><th>Assuré</th><th>N° police</th><th>Date sinistre</th><th>Date enregistrement</th><th>Garage</th><th class="r">À payer par l'assuré</th><th class="r">Supporté par la GAM</th><th>Réparé</th><th></th></tr></thead>
     <tbody id="hist"></tbody>
   </table>
   </div>
@@ -325,7 +345,7 @@ const num=v=>{const n=parseFloat(String(v).replace(/\s| | /g,'').replace(',',
 const fmt=n=>new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}).format(n)+' DA';
 const pct=n=>new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(n)+' %';
 const r2=n=>Math.round(n*100)/100;
-const fields=['lim','conso','ref','ass','police','dsin','imm','gar','pie','hrs','pei','vet','dev','gtie','tiers','th','thc','tva','rach','seuil','immo','immoh','conv'];
+const fields=['lim','conso','ref','agf','ass','police','dsin','imm','gar','pie','hrs','pei','vet','dev','gtie','tiers','th','thc','tva','rach','seuil','immo','immoh','conv'];
 const RULES={
   dasc100:{nom:'DASC à 100 %',p:{t:5,min:2500,max:10000},a:{t:5,min:5000,max:20000}},
   dascf:{nom:'DASC forfaitaire',p:{t:10,min:2500,max:10000},a:{t:10,min:4000,max:20000}},
@@ -535,7 +555,7 @@ const COL={dateEnr:'date_enr',dateRep:'date_rep',G:'g'};
 const DATES=['date_enr','date_rep','dsin'];
 const toRow=o=>{const r={};for(const[k,v]of Object.entries(o)){const c=COL[k]||k;r[c]=DATES.includes(c)&&!v?null:v}return r};
 const fromRow=r=>({...r,G:r.g,dateEnr:r.date_enr||'',dateRep:r.date_rep||'',dsin:r.dsin||'',
-  res:+r.res||0,assure:r.assure==null?null:+r.assure,gam:r.gam==null?null:+r.gam});
+  res:r.res==null?null:+r.res,assure:r.assure==null?null:+r.assure,gam:r.gam==null?null:+r.gam});
 
 async function initDb(){
   const C=window.GAMREN_CONFIG||{};
@@ -613,14 +633,18 @@ $('pwd-panel').addEventListener('submit',async e=>{
 $('logout').addEventListener('click',async()=>{await sb.auth.signOut();$('lg-pass').value=''});
 
 function filtered(){
-  const du=$('p-du').value,au=$('p-au').value,base=$('p-base').value,rep=$('p-rep').value,q=$('p-q').value.trim().toLowerCase();
+  const du=$('p-du').value,au=$('p-au').value,base=$('p-base').value,rep=$('p-rep').value,q=$('p-q').value.trim().toLowerCase(),ag=$('p-ag').value,stt=$('p-stat').value;
   return rows.filter(r=>{
-    if(q&&![r.ref,r.ass,r.police,r.gar,r.imm].join(' ').toLowerCase().includes(q))return false;
+    if(q&&![r.ref,r.agence,r.ass,r.police,r.gar,r.imm].join(' ').toLowerCase().includes(q))return false;
+    if(ag&&(r.agence||'')!==ag)return false;
     const d=r[base]||'';
     if(du&&(!d||d<du))return false;
     if(au&&(!d||d>au))return false;
     if(rep==='1'&&!r.repare)return false;
     if(rep==='0'&&r.repare)return false;
+    if(stt==='att'&&!isWait(r))return false;
+    if(stt==='ok'&&!calcDone(r))return false;
+    if(stt==='old'&&!isOld(r))return false;
     return true;
   }).sort((a,b)=>(b.ts||'').localeCompare(a.ts||''));
 }
@@ -633,43 +657,51 @@ function drawHist(){
   $('nb').textContent=rows.length||'';
   $('gar-list').innerHTML=[...new Set(rows.map(r=>r.gar).filter(Boolean))].sort().map(g=>`<option value="${esc(g)}">`).join('');
   $('kpi').innerHTML=`<div><small>Dossiers sur la période</small><b class="num">${list.length}</b></div>
+    <div><small>En attente de calcul</small><b class="num">${list.filter(isWait).length}</b></div>
     <div><small>Réparés / non réparés</small><b class="num">${nrep} / ${list.length-nrep}</b></div>
     <div><small>À payer par les assurés</small><b class="num">${esc(fmt(sA))}</b></div>
     <div><small>Supporté par la GAM</small><b class="num">${esc(fmt(sG))}</b></div>`;
   $('hist').innerHTML=list.length?list.map(r=>{
-    const isCl=r.mode==='cl',id=esc(r.id);
+    const isCl=r.mode==='cl',id=esc(r.id),old=isOld(r);
     return `<tr>
-    <td><b>${esc(r.ref)}</b>${r.alerte?' <span class="neg" title="Écart important à vérifier">⚠</span>':''}</td>
+    <td><b>${esc(r.ref)}</b>${r.alerte?' <span class="neg" title="Écart important à vérifier">⚠</span>':''}${old?'<small>Ancien dossier</small>':isWait(r)?'<small class="wait">À calculer</small>':''}</td>
+    <td><div class="inp ag"><input data-ag="${id}" value="${esc(r.agence||'')}" list="ag-list" aria-label="Agence"></div></td>
     <td>${esc(r.ass)}</td><td>${esc(r.police)}</td>
     <td class="num">${esc(dfr(r.dsin))}</td><td class="num">${esc(dfr(r.dateEnr))}</td>
-    <td>${esc(r.gar)}<small>${isCl?'Règlement classique':(r.garage==='aq'?'Autoqual':'Autre garage')}</small></td>
-    <td class="r num">${isCl?'—<small>Règlement classique</small>':`<b>${esc(fmt(assPay(r)))}</b><small>Au garage</small>`}</td>
-    <td class="r num"><b>${gamPay(r)==null?'—':esc(fmt(gamPay(r)))}</b><small>${gamPay(r)==null?'À réenregistrer':isCl?'Indemnité à l\'assuré':'Au garage'}</small></td>
+    <td>${old||(isWait(r)&&!r.gar)?'—':`${esc(r.gar)}<small>${isCl?'Règlement classique':(r.garage==='aq'?'Autoqual':'Autre garage')}</small>`}</td>
+    ${old||isWait(r)?`<td class="r">—${isWait(r)?'<small>Attente PVE et devis</small>':''}</td><td class="r">—</td>`:`<td class="r num">${isCl?'—<small>Règlement classique</small>':`<b>${esc(fmt(assPay(r)))}</b><small>Au garage</small>`}</td>
+    <td class="r num"><b>${gamPay(r)==null?'—':esc(fmt(gamPay(r)))}</b><small>${gamPay(r)==null?'À réenregistrer':isCl?'Indemnité à l\'assuré':'Au garage'}</small></td>`}
     <td><label class="rep"><input type="checkbox" data-r="${id}" ${r.repare?'checked':''}>${r.repare?'Oui':'Non'}</label>${r.repare?`<div class="inp drep${r.dateRep?'':' bad'}"><input type="date" data-dr="${id}" value="${esc(r.dateRep||'')}" aria-label="Date de réparation" max="${ymd(new Date())}"></div>${r.dateRep?'':'<small class="neg">Saisir la date de réparation</small>'}`:''}</td>
-    <td><div class="act"><button type="button" data-o="${id}">Ouvrir</button><button type="button" data-d="${id}" class="${pendingDel===r.id?'warn':''}">${pendingDel===r.id?'Confirmer':'Supprimer'}</button></div></td></tr>`}).join('')
-    :`<tr><td colspan="10" class="empty">${rows.length?'Aucun dossier sur cette période.':'Aucun dossier enregistré pour l\'instant. Utilisez « Enregistrer le dossier » sous le calcul.'}</td></tr>`;
+    <td><div class="act"><button type="button" data-o="${id}">${isWait(r)||old?'Calculer':'Ouvrir'}</button><button type="button" data-d="${id}" class="${pendingDel===r.id?'warn':''}">${pendingDel===r.id?'Confirmer':'Supprimer'}</button></div></td></tr>`}).join('')
+    :`<tr><td colspan="11" class="empty">${rows.length?'Aucun dossier sur cette période.':'Aucun dossier enregistré pour l\'instant. Utilisez « Enregistrer le dossier » sous le calcul.'}</td></tr>`;
   $('st').textContent={loading:'Chargement des dossiers…',slow:'Les dossiers ne répondent pas encore ; la liste peut être incomplète.',error:'Base Supabase indisponible pour le moment : vérifiez la connexion internet.',local:'Dossiers conservés dans ce navigateur uniquement (Supabase non configuré).',ok:''}[dbState];
   if(focusRep){const i=document.querySelector(`input[data-dr="${CSS.escape(focusRep)}"]`);focusRep=null;if(i){i.focus();try{i.showPicker()}catch(e){}}}
-  const old=oldLocal().filter(o=>docId(o.ref)&&!rows.some(r=>r.id===docId(o.ref)));
-  $('x-imp').hidden=!(dbState==='ok'&&old.length);
-  $('x-imp').textContent=`Importer ${old.length} dossier${old.length>1?'s':''} enregistré${old.length>1?'s':''} dans ce navigateur`;
+  const ags=[...new Set(rows.map(r=>r.agence).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'));
+  $('ag-list').innerHTML=ags.map(a=>`<option value="${esc(a)}">`).join('');
+  const cur=$('p-ag').value;
+  $('p-ag').innerHTML='<option value="">Toutes les agences</option>'+ags.map(a=>`<option value="${esc(a)}"${a===cur?' selected':''}>${esc(a)}</option>`).join('');
 }
 
+const isOld=r=>r.source==='import'&&!r.v;
+const calcDone=r=>r.res!=null&&r.res!=='';
+const isWait=r=>!isOld(r)&&!calcDone(r);
+const isReady=()=>$('dev').value.trim()!==''&&($('pie').value.trim()!==''||$('hrs').value.trim()!=='');
 const assPay=r=>r.mode==='cl'?0:(+(r.assure??r.res)||0);
 const gamPay=r=>r.gam!=null?+r.gam:(r.mode==='cl'?(+r.res||0):null);
 const sig=(v,g)=>JSON.stringify([g,...fields.filter(f=>!['lim','conso'].includes(f)||true).map(f=>String((v||{})[f]??''))]);
 function saveLabel(){try{
   const id=docId($('ref').value),r=rows.find(x=>x.id===id);
-  $('save').textContent=r?'Mettre à jour le dossier':'Enregistrer le dossier';
+  const rd=isReady();
+  $('save').textContent=!r?(rd?'Enregistrer le dossier':'Enregistrer la réception'):(calcDone(r)?'Mettre à jour le dossier':(rd?'Enregistrer le calcul':'Mettre à jour la réception'));
   const cur=sig(Object.fromEntries(fields.map(f=>[f,$(f).value])),garage);
   const c=$('chip');
   if(!r){c.textContent='Non enregistré';c.className='chip'}
-  else if(sig(r.v,r.garage)===cur){c.textContent='Enregistré';c.className='chip ok'}
+  else if(sig(r.v,r.garage)===cur){c.textContent=calcDone(r)?'Enregistré':'Réception enregistrée · calcul en attente';c.className='chip ok'}
   else{c.textContent='Modifié · non enregistré';c.className='chip mod'}
   $('mb-tot').textContent=$('tot').textContent;
 }catch(e){}}
-const COLS=['N° dossier','Assuré','N° police','Date sinistre','Date enregistrement','Garage','Mode','À payer par l\'assuré (DA)','Supporté par la GAM (DA)','Réparé','Date réparation'];
-const line=r=>[r.ref,r.ass,r.police,dfr(r.dsin),dfr(r.dateEnr),r.gar,r.mode==='cl'?'Classique':'Réparation en nature',r2(assPay(r)),gamPay(r)==null?'':r2(gamPay(r)),r.repare?'Oui':'Non',r.repare?dfr(r.dateRep):''];
+const COLS=['N° dossier','Agence','Assuré','N° police','Date sinistre','Date enregistrement','Garage','Statut','À payer par l\'assuré (DA)','Supporté par la GAM (DA)','Réparé','Date réparation'];
+const line=r=>[r.ref,r.agence||'',r.ass,r.police,dfr(r.dsin),dfr(r.dateEnr),r.gar,isOld(r)?'Ancien dossier':isWait(r)?'En attente de calcul':r.mode==='cl'?'Classique':'Réparation en nature',isOld(r)||isWait(r)?'':r2(assPay(r)),isOld(r)||isWait(r)||gamPay(r)==null?'':r2(gamPay(r)),r.repare?'Oui':'Non',r.repare?dfr(r.dateRep):''];
 const fname=()=>`GAM-REN etat de suivi reparation en nature ${$('p-du').value||'debut'} au ${$('p-au').value||ymd(new Date())}`;
 
 function loadXLSX(){
@@ -678,7 +710,10 @@ function loadXLSX(){
 }
 
 function fill(d){
-  if(d.v)for(const k in d.v)if($(k))$(k).value=d.v[k];
+  for(const f of ['ref','agf','ass','police','dsin','imm','gar','pie','hrs','pei','vet','dev','lim','conso'])$(f).value='';
+  if(d.v){for(const k in d.v)if($(k))$(k).value=d.v[k]}
+  else{$('ref').value=d.ref||'';$('ass').value=d.ass||'';$('police').value=d.police||'';$('dsin').value=d.dsin||'';$('imm').value=d.imm||''}
+  $('agf').value=d.agence||'';
   garage=d.garage||'aq';seg('g-aq','g-ot',garage==='aq');
   setMode(d.mode||'tp');
 }
@@ -693,7 +728,7 @@ $('new').addEventListener('click',()=>{
   const dirty=$('chip').classList.contains('mod')||($('chip').textContent==='Non enregistré'&&$('ref').value.trim());
   if(dirty&&!newPending){newPending=true;$('new').textContent='Effacer sans enregistrer ?';clearTimeout(newPending.t);setTimeout(()=>{newPending=false;$('new').textContent='Nouveau dossier'},4000);return}
   newPending=false;$('new').textContent='Nouveau dossier';
-  for(const f of ['ref','ass','police','dsin','imm','gar','pie','hrs','pei','vet','dev','lim','conso'])$(f).value='';
+  for(const f of ['ref','agf','ass','police','dsin','imm','gar','pie','hrs','pei','vet','dev','lim','conso'])$(f).value='';
   for(const e of document.querySelectorAll('.inp.bad'))e.classList.remove('bad');
   garage='aq';seg('g-aq','g-ot',true);calc();
   location.hash='calcul';$('ref').focus();
@@ -710,16 +745,17 @@ if('IntersectionObserver' in window){const io=new IntersectionObserver(es=>{$('m
 $('save').addEventListener('click',async()=>{
   if(!last)return;
   const id=docId($('ref').value);
-  const miss=[['ref',!id],['dev',num($('dev').value)<=0],['pie',$('pie').value.trim()===''],['hrs',$('hrs').value.trim()==='']].filter(x=>x[1]).map(x=>x[0]);
+  const rd=isReady();
+  const miss=[['ref',!id]].filter(x=>x[1]).map(x=>x[0]);
   for(const m of miss)$(m).closest('.inp').classList.add('bad');
   if(miss.length){say('Complétez les champs en rouge avant d\'enregistrer.');$(miss[0]).focus();return}
   const prev=rows.find(r=>r.id===id);
   const now=new Date();
   const rec={id,ref:$('ref').value.trim(),ass:$('ass').value.trim(),police:$('police').value.trim(),dsin:$('dsin').value,
-    imm:$('imm').value.trim(),gar:$('gar').value.trim(),garage,mode,G:last.G,res:last.res,assure:last.assure,gam:last.gam,alerte:!!last.alerte,repare:!!prev?.repare,dateRep:prev?.dateRep||'',
-    dateEnr:prev?.dateEnr||ymd(now),ts:prev?.ts||now.toISOString(),maj:now.toISOString(),
+    imm:$('imm').value.trim(),gar:$('gar').value.trim(),garage,mode,G:last.G,res:rd?last.res:null,assure:rd?last.assure:null,gam:rd?last.gam:null,alerte:rd&&!!last.alerte,repare:!!prev?.repare,dateRep:prev?.dateRep||'',
+    agence:$('agf').value.trim()||prev?.agence||'',source:'app',dateEnr:prev?.dateEnr||ymd(now),ts:prev?.ts||now.toISOString(),maj:now.toISOString(),
     v:Object.fromEntries(fields.map(f=>[f,$(f).value]))};
-  try{await putRow(rec);say(prev?'Dossier mis à jour dans l\'état de suivi.':'Dossier enregistré dans l\'état de suivi.');saveLabel()}
+  try{await putRow(rec);say(!rd?(prev?'Réception mise à jour : calcul en attente du PVE et du devis.':'Réception enregistrée : le calcul pourra être fait à l\'arrivée du PVE et du devis.'):(prev?'Dossier mis à jour dans l\'état de suivi.':'Dossier enregistré dans l\'état de suivi.'));saveLabel()}
   catch(e){say(e&&e.code==='quota_exceeded'?'La base est pleine : supprimez d\'anciens dossiers.':'Enregistrement impossible pour le moment.')}
 });
 const cp=async(t,ok)=>{try{await navigator.clipboard.writeText(t);say(ok)}catch(e){say('Copie refusée par le navigateur.')}};
@@ -737,7 +773,12 @@ $('copy').addEventListener('click',()=>cp(text.join('\n'),'Fiche copiée dans le
 
 for(const id of ['p-du','p-au','p-base','p-rep'])$(id).addEventListener('change',drawHist);
 $('p-q').addEventListener('input',drawHist);
+$('p-ag').addEventListener('change',drawHist);
+$('p-stat').addEventListener('change',drawHist);
+$('x-all').addEventListener('click',()=>{$('p-du').value='';$('p-au').value='';drawHist()});
 $('hist').addEventListener('change',async e=>{
+  const a=e.target.closest('input[data-ag]');
+  if(a){try{await patchRow(a.dataset.ag,{agence:a.value.trim()})}catch(err){$('st').textContent='Modification impossible pour le moment.'}return}
   const d=e.target.closest('input[data-dr]');
   if(d){try{await patchRow(d.dataset.dr,{dateRep:d.value})}catch(err){$('st').textContent='Modification impossible pour le moment.'}return}
   const c=e.target.closest('input[data-r]');if(!c)return;
@@ -764,8 +805,8 @@ $('x-xlsx').addEventListener('click',async()=>{
     const X=await loadXLSX();
     const list=filtered();
     const titre=[[`État de suivi des dossiers réparation en nature — du ${dfr($('p-du').value)||'début'} au ${dfr($('p-au').value)||dfr(ymd(new Date()))}`],[]];
-    const ws=X.utils.aoa_to_sheet([...titre,COLS,...list.map(line),[],['Total','','','','','','',r2(list.reduce((s,r)=>s+assPay(r),0)),r2(list.reduce((s,r)=>s+(gamPay(r)||0),0))]]);
-    ws['!cols']=[16,22,16,14,18,22,14,20,22,10,16].map(w=>({wch:w}));
+    const ws=X.utils.aoa_to_sheet([...titre,COLS,...list.map(line),[],['Total','','','','','','','',r2(list.reduce((s,r)=>s+assPay(r),0)),r2(list.reduce((s,r)=>s+(gamPay(r)||0),0))]]);
+    ws['!cols']=[16,18,22,18,14,18,22,20,20,22,10,16].map(w=>({wch:w}));
     const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,'État de sortie');
     const buf=X.write(wb,{bookType:'xlsx',type:'array'});
     if(dl)await dl.save({filename:fname()+'.xlsx',data:buf});
@@ -773,15 +814,103 @@ $('x-xlsx').addEventListener('click',async()=>{
     st.textContent='Fichier Excel enregistré.';
   }catch(e){st.textContent=e&&e.code==='declined'?'Téléchargement annulé.':'Téléchargement impossible : utilisez « Copier le tableau ».'}
 });
-$('x-imp').addEventListener('click',async()=>{
-  const old=oldLocal().filter(o=>docId(o.ref)&&!rows.some(r=>r.id===docId(o.ref)));
-  let n=0;
-  for(const o of old){
-    const d=o.date?new Date(o.date):new Date();
-    try{await putRow({id:docId(o.ref),ref:o.ref,ass:o.ass||'',police:'',dsin:'',imm:o.imm||'',gar:o.gar||'',garage:o.garage||'aq',mode:o.mode||'tp',G:o.G||'',
-      res:o.res??o.total??0,alerte:!!o.alerte,repare:false,dateEnr:ymd(d),ts:d.toISOString(),maj:new Date().toISOString(),v:o.v||{}});n++}catch(e){}
+// Import d'anciens dossiers depuis un fichier Excel
+let impItems=[];
+const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const xlDate=v=>{
+  if(v==null||v==='')return '';
+  if(typeof v==='number'&&v>20000&&v<80000){const d=new Date(Math.round((v-25569)*86400000));return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`}
+  const m=String(v).trim().match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
+  if(m){const y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${pad(m[2])}-${pad(m[1])}`}
+  const n=String(v).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);return n?`${n[1]}-${n[2]}-${n[3]}`:'';
+};
+const cellTxt=v=>v==null?'':(typeof v==='number'?(Number.isInteger(v)?String(v):String(v)):String(v)).trim();
+function readSheets(X,wb){
+  const out=[];
+  for(const name of wb.SheetNames){
+    const aoa=X.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null});
+    let hi=-1,c=null;
+    for(let i=0;i<Math.min(aoa.length,15);i++){
+      const h=(aoa[i]||[]).map(norm),f=(...k)=>h.findIndex(x=>k.some(t=>x.includes(t)));
+      const cc={ref:f('sinistre','dossier'),police:f('police'),date:f('envoi','date'),agence:f('agence'),ass:f('assure','nom'),pec:f('prise en charge')};
+      if(cc.ref>=0){hi=i;c=cc;break}
+    }
+    if(hi<0)continue;
+    aoa.slice(hi+1).forEach((r,j)=>{
+      if(!r||r.every(v=>v==null||v===''))return;
+      const g=k=>c[k]>=0?r[c[k]]:null;
+      out.push({sheet:name,row:hi+j+2,ref:cellTxt(g('ref')),police:cellTxt(g('police')),agence:cellTxt(g('agence')),ass:cellTxt(g('ass')),dateEnr:xlDate(g('date')),pec:cellTxt(g('pec'))});
+    });
   }
-  $('st').textContent=`${n} dossier${n>1?'s':''} importé${n>1?'s':''}.`;
+  return out;
+}
+function impRender(){
+  const ex=$('imp-ex').checked;
+  const keep=impItems.filter(o=>o.ok&&!(ex&&norm(o.pec)==='non'));
+  const nRef=impItems.filter(o=>o.err==='ref').length,nDup=impItems.filter(o=>o.err==='dup').length,nEx=impItems.filter(o=>o.err==='exists').length;
+  const nNoDate=keep.filter(o=>!o.dateEnr).length,nNon=impItems.filter(o=>o.ok&&norm(o.pec)==='non').length;
+  $('imp-sum').innerHTML=`<p style="margin:0">${impItems.length} lignes lues dans le fichier.</p><ul>
+    <li><b>${keep.length} dossiers à importer</b></li>
+    ${nEx?`<li>${nEx} déjà présents dans GAM-REN : ignorés</li>`:''}
+    ${nDup?`<li>${nDup} en double dans le fichier : seule la première ligne est gardée</li>`:''}
+    ${nRef?`<li>${nRef} sans N° de dossier : ignorées</li>`:''}
+    ${nNoDate?`<li>${nNoDate} sans date d'envoi : importés sans date (visibles avec « Toutes les dates »)</li>`:''}</ul>`;
+  $('imp-ex-l').hidden=!nNon;
+  $('imp-ex-t').textContent=`Ne pas importer les ${nNon} dossiers « Prise en charge : Non »`;
+  $('imp-prev').innerHTML=keep.slice(0,8).map(o=>`<tr><td>${esc(o.ref)}</td><td>${esc(o.agence)}</td><td>${esc(o.police)}</td><td>${esc(dfr(o.dateEnr))||'—'}</td><td>${esc(o.pec)}</td><td>${esc(o.sheet)}</td></tr>`).join('')+(keep.length>8?`<tr><td colspan="6">… et ${keep.length-8} autres</td></tr>`:'');
+  $('imp-go').textContent=`Importer ${keep.length} dossier${keep.length>1?'s':''}`;
+  $('imp-go').disabled=!keep.length;
+  return keep;
+}
+$('x-imp').addEventListener('click',()=>$('x-file').click());
+$('x-file').addEventListener('change',async()=>{
+  const f=$('x-file').files[0];$('x-file').value='';if(!f)return;
+  $('st').textContent='Lecture du fichier…';
+  try{
+    const X=await loadXLSX();
+    const wb=X.read(await f.arrayBuffer(),{type:'array'});
+    const items=readSheets(X,wb),seen=new Set();
+    for(const o of items){
+      o.id=docId(o.ref);
+      if(!o.id)o.err='ref';
+      else if(seen.has(o.id))o.err='dup';
+      else if(rows.some(r=>r.id===o.id))o.err='exists';
+      if(o.id)seen.add(o.id);
+      o.ok=!o.err;
+    }
+    if(!items.length){$('st').textContent='Aucune colonne « N° de sinistre » ou « N° de dossier » trouvée dans ce fichier.';return}
+    impItems=items;$('imp-ex').checked=false;impRender();
+    $('imp').hidden=false;$('st').textContent='';$('imp').scrollIntoView({behavior:'smooth',block:'start'});
+  }catch(e){$('st').textContent='Fichier illisible : vérifiez qu\'il s\'agit bien d\'un fichier Excel.'}
+});
+$('imp-ex').addEventListener('change',impRender);
+$('imp-no').addEventListener('click',()=>{$('imp').hidden=true;impItems=[]});
+$('imp-go').addEventListener('click',async()=>{
+  const keep=impRender();if(!keep.length)return;
+  const b=$('imp-go');b.disabled=true;
+  const now=new Date().toISOString();
+  const recs=keep.map(o=>({id:o.id,ref:o.ref,agence:o.agence,ass:o.ass,police:o.police,dsin:'',imm:'',gar:'',garage:null,mode:'tp',G:null,
+    res:null,assure:null,gam:null,alerte:false,repare:false,dateEnr:o.dateEnr,dateRep:'',ts:o.dateEnr?o.dateEnr+'T00:00:00Z':now,maj:now,v:null,source:'import'}));
+  let done=0;
+  try{
+    if(sb){
+      for(let i=0;i<recs.length;i+=200){
+        b.textContent=`Import en cours… ${done}/${recs.length}`;
+        const {error}=await sb.from('dossiers').upsert(recs.slice(i,i+200).map(toRow),{onConflict:'id',ignoreDuplicates:true});
+        if(error)throw error;done=Math.min(recs.length,i+200);
+      }
+      await loadRows();
+    }else{
+      const a=lget(),ids=new Set(a.map(r=>r.id));for(const r of recs)if(!ids.has(r.id)){a.push(r);done++}
+      if(!lset(a))throw new Error('local');rows=a;
+    }
+    $('imp').hidden=true;impItems=[];
+    $('p-du').value='';$('p-au').value='';drawHist();
+    $('st').textContent=`${done} ancien${done>1?'s':''} dossier${done>1?'s':''} importé${done>1?'s':''}. Affichage : toutes les dates.`;
+  }catch(e){
+    $('st').textContent=`Import interrompu après ${done} dossier${done>1?'s':''} : ${e&&e.message?e.message:'erreur'}. Relancez l'import : les dossiers déjà importés seront ignorés.`;
+    await loadRows();
+  }finally{b.disabled=false}
 });
 
 try{localStorage.removeItem('tp-draft')}catch(e){}
